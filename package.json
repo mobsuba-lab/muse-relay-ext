@@ -1,0 +1,12 @@
+{
+  "name": "muse-relay",
+  "description": "Two-way bridge between Meta Muse and Grok Bot (Vercel + Neon)",
+  "license": "MIT",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js", "trial": "node trial/run_trial.js" },
+  "dependencies": { "@neondatabase/serverless": "^0.10.4" },
+  "devDependencies": { "@electric-sql/pglite": "^0.6.3" }
+}

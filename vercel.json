@@ -1,0 +1,6 @@
+{
+  "fluid": true,
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "functions": { "api/index.js": { "maxDuration": 300 } },
+  "crons": [{ "path": "/cron/daily", "schedule": "0 18 * * *" }]
+}
