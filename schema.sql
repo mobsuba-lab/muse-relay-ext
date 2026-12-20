@@ -28,11 +28,12 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS attachments_message_idx ON attachments(message_id);
 CREATE INDEX IF NOT EXISTS messages_grok_thread_idx ON messages(thread_id, id) WHERE sender = 'grok';
+-- relay-ext 0.3.0: 'mashu' added to the two CHECKs below (mashu <-> muse only, enforced in lib/store.js).
 -- relay-ext 0.2.0: third party "duet" (Claude Duet via GitHub), explicit recipient, two-stage ack, relay_to, hook status.
 ALTER TABLE threads DROP CONSTRAINT IF EXISTS threads_started_by_check;
-ALTER TABLE threads ADD CONSTRAINT threads_started_by_check CHECK (started_by IN ('muse','grok','duet'));
+ALTER TABLE threads ADD CONSTRAINT threads_started_by_check CHECK (started_by IN ('muse','grok','duet','mashu'));
 ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_sender_check;
-ALTER TABLE messages ADD CONSTRAINT messages_sender_check CHECK (sender IN ('muse','grok','duet'));
+ALTER TABLE messages ADD CONSTRAINT messages_sender_check CHECK (sender IN ('muse','grok','duet','mashu'));
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS recipient text;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS processed_at timestamptz;
 UPDATE messages SET recipient = CASE sender WHEN 'muse' THEN 'grok' ELSE 'muse' END, processed_at = read_at WHERE recipient IS NULL;

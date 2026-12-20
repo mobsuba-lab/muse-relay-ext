@@ -77,12 +77,17 @@ export default async function handler(req, res) {
       return send(res, 200, out);
     }
 
-    // --- Files: either key may download ---
+    // --- Files: Muse and Grok keys may download any file; the mashu key only files on its own messages (0.3.0) ---
     const fm = path.match(/^\/api\/v1\/files\/([^/]+)$/);
     if (fm) {
       const k = presentedKey(req);
-      if (!keyEq(k, process.env.MUSE_KEY) && !keyEq(k, process.env.GROK_KEY)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
+      const asMashu = keyEq(k, process.env.MASHU_KEY);
+      if (!asMashu && !keyEq(k, process.env.MUSE_KEY) && !keyEq(k, process.env.GROK_KEY)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
       if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+      if (asMashu) {
+        const p = await store.attachmentParty(decodeURIComponent(fm[1]));
+        if (!p || (p.sender !== 'mashu' && p.recipient !== 'mashu')) return send(res, 404, { error: 'attachment not found', code: 'ATTACHMENT_NOT_FOUND' });
+      }
       const a = await store.getAttachment(decodeURIComponent(fm[1]));
       const buf = Buffer.from(a.content_base64, 'base64');
       res.statusCode = 200;
@@ -95,10 +100,14 @@ export default async function handler(req, res) {
       return res.end(buf);
     }
 
-    // --- REST for Muse ---
+    // --- REST for Muse, and for mashu with its own key (relay-ext 0.3.0) ---
     if (path.startsWith('/api/v1/')) {
-      if (!keyEq(presentedKey(req), process.env.MUSE_KEY)) return send(res, 401, { error: 'unauthorized: send the Muse API key as "Authorization: Bearer <key>"' }, { 'www-authenticate': 'Bearer' });
-      if (path === '/api/v1/signal' && req.method === 'GET') return send(res, 200, await store.signal('muse'));
+      const k = presentedKey(req);
+      const me = keyEq(k, process.env.MUSE_KEY) ? 'muse' : keyEq(k, process.env.MASHU_KEY) ? 'mashu' : null;
+      if (!me) return send(res, 401, { error: 'unauthorized: send the Muse API key as "Authorization: Bearer <key>"' }, { 'www-authenticate': 'Bearer' });
+      if (me === 'mashu') console.log(`[relay-ext] stage=mashu_request method=${req.method} path=${path}`);
+      if (path === '/api/v1/signal' && req.method === 'GET') return send(res, 200, await store.signal(me));
+      if (path === '/api/v1/ask' && me === 'mashu') return send(res, 403, { error: 'mashu uses POST /api/v1/messages', code: 'MASHU_NOT_ALLOWED' });
       if (path === '/api/v1/ask') {
         if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
         const b = await readBody(req);
@@ -118,24 +127,24 @@ export default async function handler(req, res) {
       }
       if (path === '/api/v1/messages') {
         if (req.method === 'POST') {
-          const message = await store.sendMessage('muse', await readBody(req));
+          const message = await store.sendMessage(me, await readBody(req));
           const hooks = await afterSend(message);
           return send(res, 201, { message, notified: /^(http_2|ok)/.test(hooks.webhook || hooks.bridge || ''), hooks });
         }
-        if (req.method === 'GET') return send(res, 200, await store.listIncoming('muse', q, ac.signal));
+        if (req.method === 'GET') return send(res, 200, await store.listIncoming(me, q, ac.signal));
         return send(res, 405, { error: 'method not allowed' });
       }
       if (path === '/api/v1/messages/read') {
         if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
-        return send(res, 200, await store.markRead('muse', await readBody(req)));
+        return send(res, 200, await store.markRead(me, await readBody(req)));
       }
       if (path === '/api/v1/messages/processed') {
         if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
-        return send(res, 200, await store.markProcessed('muse', await readBody(req)));
+        return send(res, 200, await store.markProcessed(me, await readBody(req)));
       }
-      if (path === '/api/v1/threads' && req.method === 'GET') return send(res, 200, await store.listThreads('muse', q));
+      if (path === '/api/v1/threads' && req.method === 'GET') return send(res, 200, await store.listThreads(me, q));
       const m = path.match(/^\/api\/v1\/threads\/([^/]+)$/);
-      if (m && req.method === 'GET') return send(res, 200, await store.getThread(decodeURIComponent(m[1])));
+      if (m && req.method === 'GET') return send(res, 200, await store.getThread(decodeURIComponent(m[1]), me === 'mashu' ? 'mashu' : null));
     }
     return send(res, 404, { error: 'not found; see /docs' });
   } catch (e) {
