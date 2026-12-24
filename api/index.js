@@ -100,6 +100,16 @@ export default async function handler(req, res) {
       return res.end(buf);
     }
 
+    // --- Public signal: latest message id only, no key, no content (H1 hook pre-check) ---
+    const sm = path.match(/^\/api\/v1\/signal\/([^/]+)$/);
+    if (sm) {
+      if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+      const recipient = decodeURIComponent(sm[1]);
+      if (!store.PARTIES.includes(recipient)) return send(res, 404, { error: 'unknown recipient', code: 'RECIPIENT_NOT_FOUND' });
+      const sig = await store.signal(recipient);
+      return send(res, 200, { latest_id: Number(sig.latest_cursor) });
+    }
+
     // --- REST for Muse, and for mashu with its own key (relay-ext 0.3.0) ---
     if (path.startsWith('/api/v1/')) {
       const k = presentedKey(req);
